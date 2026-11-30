@@ -12,25 +12,33 @@ const compact = n => n==null?'—':(n>=1000000?(n/1000000).toFixed(1)+'M':n>=100
 function stateName(f){const p=f.properties||{};return p.shapeName||p.ST_NM||p.NAME_1||p.NAME||p.name||p.state||p.State||''}
 function pcName(f){const p=f.properties||{};return p.PC_NAME||p.PC_NAME_E||p.pc_name||p.NAME||p.name||p.PC||'Parliamentary constituency'}
 function setStatus(t){$('data-status').textContent=t}
+function stateColorExpression(){
+  if(scenario==='proposal') return ['interpolate',['linear'],['coalesce',['get','__deltaCurrent'],0],0,'#17233b',10,'#71345f',25,'#c64f91',50,'#ff8acb'];
+  if(scenario==='population') return ['interpolate',['linear'],['coalesce',['get','__deltaModel'],0],-20,'#ff6bc8',-8,'#8f477e',0,'#17233b',8,'#59428c',20,'#a78bfa'];
+  return ['interpolate',['linear'],['coalesce',['get','__seats'],0],0,'#12243c',10,'#183b57',30,'#23647a',60,'#4ab5c5',140,'#8beeff'];
+}
+function updateStatePaint(){
+  if(!map||!map.getLayer('states-fill'))return;
+  const densityOn=$('density-toggle').checked;
+  map.setPaintProperty('states-fill','fill-extrusion-color',densityOn
+    ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
+    : stateColorExpression());
+  map.setPaintProperty('states-fill','fill-extrusion-height',['interpolate',['linear'],['coalesce',['get','__seats'],0],0,180,20,650,60,1500,100,2600,150,4200]);
+}
 function syncLayerControls(){
   if(!map)return;
   const visible=(id,on)=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')};
   const pcOn=$('pc-toggle').checked;
   const statesOn=$('state-toggle').checked;
   const acOn=$('district-toggle').checked;
-  const densityOn=$('density-toggle').checked;
   visible('pc-line',pcOn);
   ['states-fill','states-line','states-label'].forEach(id=>visible(id,statesOn));
   visible('ac-line',acOn);
-  if(map.getLayer('states-fill')){
-    map.setPaintProperty('states-fill','fill-extrusion-color',densityOn
-      ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
-      : ['interpolate',['linear'],['coalesce',['get','__seats'],0],0,'#12243c',150,'#55306d']);
-  }
+  updateStatePaint();
 }
 function mapStyle(){return 'https://tiles.openfreemap.org/styles/dark'}
 function initMap(){map=new maplibregl.Map({container:'map',style:mapStyle(),center:[82.5,22.8],zoom:3.55,pitch:48,bearing:-8,antialias:true,projection:'globe',maxPitch:75});map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),'bottom-right');map.on('load',async()=>{try{stateGeo=await (await fetch(STATES_URL)).json();addStateLayer();setStatus('STATE GEOMETRY READY');}catch(e){setStatus('STATE GEOMETRY UNAVAILABLE');console.error(e)}try{pcGeo=await (await fetch(PC_URL)).json();addPcLayer();pcLayerReady=true;setStatus('STATE + CONSTITUENCY DATA READY');}catch(e){console.warn('PC boundary data unavailable',e);setStatus('STATE DATA READY · PC LAYER UNAVAILABLE')}try{acGeo=await (await fetch(AC_URL)).json();addDistrictLikeLayer();}catch(e){console.warn('Assembly layer unavailable',e)}addSimulationLayer();applyScenario();syncLayerControls();});map.on('mousemove',e=>{$('map-coords').textContent=`${e.lngLat.lat.toFixed(3)}° N / ${e.lngLat.lng.toFixed(3)}° E`});}
-function addStateLayer(){map.addSource('states',{type:'geojson',data:stateGeo});map.addLayer({id:'states-fill',type:'fill-extrusion',source:'states',paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,'#12243c',150,'#55306d'],'fill-extrusion-height':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,350,150,4200],'fill-extrusion-base':0,'fill-extrusion-opacity':0.76}});map.addLayer({id:'states-line',type:'line',source:'states',paint:{'line-color':colors.current,'line-width':1.1,'line-opacity':0.75,'line-blur':0.3}});map.addLayer({id:'states-label',type:'symbol',source:'states',layout:{'text-field':['coalesce',['get','shapeName'],['get','ST_NM'],['get','NAME_1']], 'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':['interpolate',['linear'],['zoom'],3,9,6,12],'text-allow-overlap':false},paint:{'text-color':'#e4f5ff','text-halo-color':'#07101f','text-halo-width':1.5}});map.on('click','states-fill',e=>{const f=e.features?.[0];if(f)selectRegion(stateName(f),'STATE')});map.on('mouseenter','states-fill',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','states-fill',()=>map.getCanvas().style.cursor='')}
+function addStateLayer(){map.addSource('states',{type:'geojson',data:stateGeo});map.addLayer({id:'states-fill',type:'fill-extrusion',source:'states',paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,'#12243c',150,'#55306d'],'fill-extrusion-height':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,350,150,4200],'fill-extrusion-base':0,'fill-extrusion-opacity':0.76}});map.addLayer({id:'states-line',type:'line',source:'states',paint:{'line-color':colors.current,'line-width':1.1,'line-opacity':0.75,'line-blur':0.3}});map.addLayer({id:'states-label',type:'symbol',source:'states',layout:{'text-field':['coalesce',['get','__mapLabel'],['get','shapeName'],['get','ST_NM'],['get','NAME_1']], 'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':['interpolate',['linear'],['zoom'],3,9,6,12],'text-allow-overlap':false},paint:{'text-color':'#e4f5ff','text-halo-color':'#07101f','text-halo-width':1.5}});map.on('click','states-fill',e=>{const f=e.features?.[0];if(f)selectRegion(stateName(f),'STATE')});map.on('mouseenter','states-fill',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','states-fill',()=>map.getCanvas().style.cursor='')}
 function addPcLayer(){map.addSource('pc',{type:'geojson',data:pcGeo});map.addLayer({id:'pc-line',type:'line',source:'pc',paint:{'line-color':colors.current,'line-width':['interpolate',['linear'],['zoom'],3,0.55,6,1.2,9,1.8],'line-opacity':0.82,'line-blur':0.15}});map.on('click','pc-line',e=>{const f=e.features?.[0];if(f){const name=pcName(f);$('region-name').textContent=name;$('region-type').textContent='CONSTITUENCY';$('region-desc').textContent='Historical parliamentary boundary layer from the DataMeet community dataset. The source notes known boundary/name caveats in some states.';}});}
 function addDistrictLikeLayer(){map.addSource('ac',{type:'geojson',data:acGeo});map.addLayer({id:'ac-line',type:'line',source:'ac',layout:{visibility:'none'},paint:{'line-color':'#9ba8c8','line-width':0.45,'line-opacity':0.4,'line-dasharray':[2,2]}})}
 function addSimulationLayer(){map.addSource('simulated',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'sim-fill',type:'fill',source:'simulated',layout:{visibility:'none'},paint:{'fill-color':scenario==='proposal'?colors.proposal:colors.population,'fill-opacity':0.055}});map.addLayer({id:'sim-line',type:'line',source:'simulated',layout:{visibility:'none'},paint:{'line-color':colors.proposal,'line-width':['interpolate',['linear'],['zoom'],3,0.55,7,1.1,10,1.6],'line-opacity':0.95,'line-blur':0.35}});map.on('click','sim-fill',e=>{const f=e.features?.[0];if(f){selectRegion(f.properties.parent_state,'STATE');$('region-name').textContent=f.properties.sim_name;$('region-type').textContent='SIMULATED CELL';$('region-desc').textContent=`Schematic Voronoi cell inside ${f.properties.parent_state}. It is a visual subdivision only, not an official or population-balanced constituency.`}})}
@@ -41,29 +49,40 @@ function applyScenario(){
   if(!map||!map.getLayer('states-line'))return;
   const color=colors[scenario];
   map.setPaintProperty('states-line','line-color',color);
+  map.setPaintProperty('states-line','line-width',scenario==='current'?1.15:1.8);
+  map.setPaintProperty('states-line','line-opacity',0.95);
   if(map.getLayer('pc-line')){
     map.setPaintProperty('pc-line','line-color',colors.current);
-    map.setPaintProperty('pc-line','line-opacity',scenario==='current'?0.86:0.28);
+    map.setPaintProperty('pc-line','line-opacity',scenario==='current'?0.86:0.18);
     map.setPaintProperty('pc-line','line-dasharray',scenario==='current'?[1,0]:[2,2]);
   }
-  // Proposed scenarios are state-level allocation models, not official constituency maps.
-  // Do not draw fabricated Voronoi cells that imply population-balanced or legal boundaries.
+  // Alternative models are state-allocation scenarios, not official constituency maps.
   if(map.getLayer('sim-fill'))map.setLayoutProperty('sim-fill','visibility','none');
   if(map.getLayer('sim-line'))map.setLayoutProperty('sim-line','visibility','none');
-  const label={current:'CURRENT CONSTITUENCY REFERENCE',proposal:'50% EXPANSION · STATE ALLOCATION',population:'2027 POPULATION · STATE ALLOCATION'};
+  const label={current:'CURRENT · SEATS BY STATE',proposal:'50% EXPANSION · ADDITIONAL SEATS',population:'2027 POPULATION · CHANGE VS PROPOSAL'};
   $('map-mode-label').textContent=label[scenario];
+  $('map-legend').innerHTML=scenario==='current'
+    ? '<span class="legend-swatch cyan"></span> More current seats'
+    : scenario==='proposal'
+      ? '<span class="legend-swatch pink"></span> More seats added vs current'
+      : '<span class="legend-swatch pink"></span> Fewer than proposal <span class="legend-swatch violet"></span> More than proposal';
   document.querySelectorAll('.scenario').forEach(b=>b.classList.toggle('active',b.dataset.scenario===scenario));
   if(stateGeo){
     const units=stateGeo.features.map(f=>{
       const u=findUnit(stateName(f));
-      f.properties.__seats=u?u[scenario]:0;
+      const seats=u?u[scenario]:0;
+      f.properties.__seats=seats;
+      f.properties.__deltaCurrent=u?u[scenario]-u.current:0;
+      f.properties.__deltaModel=u?u.population-u.proposal:0;
       f.properties.__population2027m=u?u.population2027m:0;
       f.properties.__density=u?u.population2027m*1000000/(turf.area(f)/1000000):0;
       f.properties.__representationPct=u?u.representationPct:0;
+      f.properties.__mapLabel=u?u.name+' · '+seats+' seats':stateName(f);
       return f;
     });
     map.getSource('states').setData({...stateGeo,features:units});
   }
+  updateStatePaint();
   renderTable();
   renderSelection();
 }
