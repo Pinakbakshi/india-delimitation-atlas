@@ -1,9 +1,8 @@
 const SEATS_URL = './data/seats.json';
 const STATES_URL = './data/india-states.geojson';
-const PC_URL = 'https://raw.githubusercontent.com/datameet/maps/master/website/docs/data/geojson/pc_14.geojson';
-const AC_URL = 'https://raw.githubusercontent.com/datameet/maps/master/website/docs/data/geojson/ac.geojson';
 const $ = id => document.getElementById(id);
-let data, stateGeo, map, selected = null, scenario = 'current';
+let data, stateGeo, map, selected = null, scenario = 'current', simulatedGeo = null, simulationBusy = false;
+const simulationCache = new Map();
 const colors = {current:'#73e9ff',proposal:'#ff6bc8',population:'#a78bfa'};
 const normalize = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/[^a-z0-9]/g,'');
 const aliases = new Map([
@@ -80,9 +79,9 @@ function updateStatePaint(){
 function syncLayerControls(){
   if(!map)return;
   const visible=(id,on)=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none');};
-  visible('pc-line',$('pc-toggle').checked);
+  visible('sim-line',$('pc-toggle').checked);
   ['states-fill','states-line','states-label'].forEach(id=>visible(id,$('state-toggle').checked));
-  visible('ac-line',$('district-toggle').checked);
+  visible('sim-label',$('district-toggle').checked);
   updateStatePaint();
 }
 function addStateLayer(){
@@ -97,30 +96,141 @@ function addStateLayer(){
   map.on('mouseenter','states-fill',()=>map.getCanvas().style.cursor='pointer');
   map.on('mouseleave','states-fill',()=>map.getCanvas().style.cursor='');
 }
+
+// Reproducible geometric simulation. This intentionally does not consume DataMeet or
+// pretend to reproduce official constituency lines. State polygons are the clipping mask.
+function seededRandom(seed){
+  let value=seed>>>0;
+  return ()=>{value=(value*1664525+1013904223)>>>0;return value/4294967296;};
+}
+function featureArea(feature){return Math.max(1,geometryAreaKm2(feature.geometry));}
+function pointInState(lon,lat,feature){
+  return turf.booleanPointInPolygon(turf.point([lon,lat]),feature,{ignoreBoundary:true});
+}
+function sampleSites(stateFeature,count,seed){
+  const bounds=featureBounds(stateFeature);if(!bounds)return [];
+  const [[minX,minY],[maxX,maxY]]=bounds,rand=seededRandom(seed);
+  const sites=[],maxAttempts=Math.max(5000,count*1200);
+  for(let attempt=0;attempt<maxAttempts&&sites.length<count;attempt++){
+    const x=minX+rand()*(maxX-minX),y=minY+rand()*(maxY-minY);
+    if(pointInState(x,y,stateFeature))sites.push([x,y]);
+  }
+  if(!sites.length)return [];
+  // Seed additional points near existing valid sites if a narrow/fragmented outline
+  // makes rejection sampling inefficient.
+  while(sites.length<count){
+    const base=sites[Math.floor(rand()*sites.length)];
+    const x=Math.max(minX,Math.min(maxX,base[0]+(rand()-.5)*(maxX-minX)*.24));
+    const y=Math.max(minY,Math.min(maxY,base[1]+(rand()-.5)*(maxY-minY)*.24));
+    if(pointInState(x,y,stateFeature))sites.push([x,y]);
+    else if(sites.length<count&&sites.length<2)break;
+  }
+  return sites;
+}
+function hsl(h,s,l){return 'hsl('+h+', '+s+'%, '+l+'%)';}
+function buildScenarioGeo(which){
+  if(simulationCache.has(which))return simulationCache.get(which);
+  if(!window.d3?.Delaunay||!window.turf)throw new Error('Geospatial simulation libraries did not load.');
+  const features=[],missing=[];
+  for(const unit of data.units){
+    const state=stateGeo.features.find(f=>canonical(stateName(f))===canonical(unit.name));
+    if(!state){missing.push(unit.name);continue;}
+    const seats=unit[which],bounds=featureBounds(state);
+    if(!bounds||!seats)continue;
+    const seed=(unit.name.split('').reduce((a,c)=>a+c.charCodeAt(0),2166136261) ^ (which==='current'?543:which==='proposal'?824:821))>>>0;
+    const sites=sampleSites(state,seats,seed);
+    if(!sites.length){missing.push(unit.name);continue;}
+    const [[minX,minY],[maxX,maxY]]=bounds;
+    const delaunay=d3.Delaunay.from(sites);
+    const voronoi=delaunay.voronoi([minX-0.05,minY-0.05,maxX+0.05,maxY+0.05]);
+    for(let i=0;i<sites.length;i++){
+      const ring=voronoi.cellPolygon(i);
+      if(!ring||ring.length<4)continue;
+      let clipped;
+      try{
+        const cell=turf.polygon([ring]);
+        clipped=turf.intersect(turf.featureCollection([cell,state]));
+      }catch(error){continue;}
+      if(!clipped?.geometry)continue;
+      const id=String(i+1).padStart(3,'0');
+      features.push({
+        type:'Feature',geometry:clipped.geometry,
+        properties:{
+          sim_id:unit.name.toUpperCase().replace(/[^A-Z]/g,'').slice(0,4)+'-'+id,
+          state:unit.name,seat_no:i+1,seats,model:which,
+          __fill:hsl((seed+i*29)%360,42,27+(i%4)*3),
+          __basis:which==='population'?'State-level population allocation; geographic cell proxy':'State seat allocation; geographic cell proxy'
+        }
+      });
+    }
+  }
+  const collection={type:'FeatureCollection',features};
+  collection.missing=missing;
+  simulationCache.set(which,collection);
+  return collection;
+}
+function showConstituency(feature){
+  const p=feature?.properties||{};
+  $('region-name').textContent=p.sim_id||'Simulated constituency';
+  $('region-type').textContent='SIMULATED PC';
+  $('region-desc').textContent=p.state+' · Constituency '+p.seat_no+' of '+p.seats+' in this scenario. Generated from a geometric Voronoi partition clipped to the bundled state outline; it is not an official boundary or a population-balanced constituency.';
+  $('metric-seats').textContent=p.seats;
+  $('metric-seat-delta').textContent=p.model==='current'?'Synthetic geometry · current seat count':(p.model==='proposal'?'50% expansion scenario':'Population-scaled allocation scenario');
+  $('metric-pop').textContent='—';
+  $('metric-ratio').textContent='—';
+  $('metric-change').textContent='—';
+  $('metric-change').style.color='var(--text)';
+}
 async function loadOptionalBoundaries(){
+  // No third-party constituency-boundary service is used. Generate all three
+  // constituency layers from the repository's bundled state/UT outlines.
+  await renderConstituencies();
+}
+async function renderConstituencies(){
+  if(!map||!stateGeo||!data||simulationBusy)return;
+  simulationBusy=true;
+  setStatus('GENERATING '+scenario.toUpperCase()+' CONSTITUENCY GEOMETRY');
   try{
-    const pc=await requestJSON(PC_URL);
-    if(pc?.features?.length){
-      map.addSource('pc',{type:'geojson',data:pc});
-      map.addLayer({id:'pc-line',type:'line',source:'pc',paint:{'line-color':colors.current,'line-width':['interpolate',['linear'],['zoom'],3,0.55,6,1.2,9,1.8],'line-opacity':0.72}});
-      map.on('click','pc-line',e=>{const feature=e.features?.[0];if(!feature)return;$('region-name').textContent=pcName(feature);$('region-type').textContent='HISTORICAL CONSTITUENCY';$('region-desc').textContent='Historical DataMeet parliamentary boundary reference. It is not a proposed 2026 delimitation boundary.';});
+    const collection=buildScenarioGeo(scenario);
+    simulatedGeo=collection;
+    if(!map.getSource('simulated'))map.addSource('simulated',{type:'geojson',data:collection});
+    else map.getSource('simulated').setData(collection);
+    if(!map.getLayer('sim-fill')){
+      map.addLayer({id:'sim-fill',type:'fill',source:'simulated',paint:{'fill-color':['get','__fill'],'fill-opacity':0.42}});
+      map.addLayer({id:'sim-line',type:'line',source:'simulated',paint:{
+        'line-color':scenario==='current'?colors.current:scenario==='proposal'?colors.proposal:colors.population,
+        'line-width':['interpolate',['linear'],['zoom'],3,0.55,6,1.05,9,1.65],
+        'line-opacity':0.95
+      }});
+      map.addLayer({id:'sim-label',type:'symbol',source:'simulated',layout:{
+        'visibility':$('district-toggle').checked?'visible':'none',
+        'text-field':['get','sim_id'],'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],
+        'text-size':['interpolate',['linear'],['zoom'],4,0,5.5,8,7,10],
+        'text-allow-overlap':false,'symbol-placement':'point'
+      },paint:{'text-color':'#f3f6ff','text-halo-color':'#080d1b','text-halo-width':1.2}});
+      map.on('click','sim-fill',e=>{const feature=e.features?.[0];if(feature)showConstituency(feature);});
+      map.on('mouseenter','sim-fill',()=>map.getCanvas().style.cursor='pointer');
+      map.on('mouseleave','sim-fill',()=>map.getCanvas().style.cursor='');
+    }else{
+      map.setPaintProperty('sim-line','line-color',scenario==='current'?colors.current:scenario==='proposal'?colors.proposal:colors.population);
     }
-  }catch(error){console.warn('Parliamentary boundaries unavailable:',error);}
-  try{
-    const ac=await requestJSON(AC_URL);
-    if(ac?.features?.length){
-      map.addSource('ac',{type:'geojson',data:ac});
-      map.addLayer({id:'ac-line',type:'line',source:'ac',layout:{visibility:'none'},paint:{'line-color':'#9ba8c8','line-width':0.45,'line-opacity':0.4,'line-dasharray':[2,2]}});
-    }
-  }catch(error){console.warn('Assembly boundaries unavailable:',error);}
+    map.setLayoutProperty('sim-line','visibility',$('pc-toggle').checked?'visible':'none');
+    map.setLayoutProperty('sim-label','visibility',$('district-toggle').checked?'visible':'none');
+    const count=collection.features.length;
+    setStatus('SIMULATION READY · '+num(count)+' CELLS'+(collection.missing.length?' · '+collection.missing.length+' OUTLINES UNMATCHED':''));
+    if(collection.missing.length)console.warn('States without simulation geometry:',collection.missing);
+  }catch(error){
+    console.error('Constituency simulation failed:',error);
+    setStatus('SIMULATION ERROR · '+error.message);
+  }finally{simulationBusy=false;}
 }
 function applyScenario(){
   if(!map?.getLayer('states-fill')||!data)return;
   const color=colors[scenario];
   map.setPaintProperty('states-line','line-color',color);
   map.setPaintProperty('states-line','line-width',scenario==='current'?1.15:1.8);
-  if(map.getLayer('pc-line'))map.setPaintProperty('pc-line','line-opacity',scenario==='current'?0.72:0.16);
-  const labels={current:'CURRENT · SEATS BY STATE',proposal:'50% EXPANSION · ADDITIONAL SEATS',population:'2027 POPULATION · CHANGE VS PROPOSAL'};
+  
+  const labels={current:'CURRENT · 543 SIMULATED CONSTITUENCIES',proposal:'50% EXPANSION · 824 SIMULATED CONSTITUENCIES',population:'POPULATION MODEL · 821 SIMULATED CONSTITUENCIES'};
   $('map-mode-label').textContent=labels[scenario];
   $('map-legend').innerHTML=scenario==='current'
     ? '<span class="legend-swatch cyan"></span> Current seat allocation'
@@ -151,6 +261,7 @@ function applyScenario(){
     setStatus('MAP READY · '+matched.size+'/36 STATE/UT MATCHES');
   }
   updateStatePaint();
+  renderConstituencies();
   renderTable();
   renderSelection();
 }
@@ -235,7 +346,6 @@ function initMap(){
       stateGeo=await requestJSON(STATES_URL);
       if(!stateGeo?.features?.length)throw new Error('State GeoJSON has no features');
       addStateLayer();
-      await loadOptionalBoundaries();
       applyScenario();syncLayerControls();
     }catch(error){
       console.error('Map initialisation failed:',error);setStatus('MAP DATA ERROR');
