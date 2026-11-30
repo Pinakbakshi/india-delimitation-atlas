@@ -33,7 +33,7 @@ Then visit http://localhost:8000.
 1. **PRS Legislative Research** — [The Delimitation (Second) Bill, 2026](https://prsindia.org/billtrack/the-delimitation-second-bill-2026), especially Table 1 and explanatory notes. PRS attributes 2027 population projections to the National Commission on Population, Ministry of Health and Family Welfare, *Population Projections for India and States 2011–2036* (July 2020).
 2. **DataMeet Community Maps Project** — [Parliamentary constituency dataset documentation](https://github.com/datameet/maps/tree/master/website/docs/parliamentary-constituencies) and [source GeoJSON](https://github.com/datameet/maps/blob/master/website/docs/data/geojson/pc_14.geojson). The dataset is shared under Creative Commons Attribution 2.5 India; retain attribution and source caveats.
 3. **DataMeet Community Maps Project** — [Assembly constituency dataset documentation](https://github.com/datameet/maps/tree/master/website/docs/assembly-constituencies) and [source GeoJSON](https://github.com/datameet/maps/blob/master/website/docs/data/geojson/ac.geojson).
-4. Basemap: © OpenStreetMap contributors, © CARTO. MapLibre GL JS and Turf.js are loaded from public CDNs.
+4. Basemap: OpenFreeMap Dark style, using OpenMapTiles and OpenStreetMap data (attribution is displayed by MapLibre). The public OpenFreeMap style does not require an API key. MapLibre GL JS and Turf.js are loaded from public CDNs.
 
 ## Known limitations
 
