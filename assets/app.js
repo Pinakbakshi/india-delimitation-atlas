@@ -1,5 +1,5 @@
 const SEATS_URL = './data/seats.json';
-const STATES_URL = 'https://static.geodataviewer.com/datasets/india-states.geojson';
+const STATES_URL = './data/india-states.geojson';
 const PC_URL = 'https://raw.githubusercontent.com/datameet/maps/master/website/docs/data/geojson/pc_14.geojson';
 const AC_URL = 'https://raw.githubusercontent.com/datameet/maps/master/website/docs/data/geojson/ac.geojson';
 const $ = id => document.getElementById(id);
@@ -90,7 +90,7 @@ function addStateLayer(){
   map.addLayer({id:'states-fill',type:'fill',source:'states',paint:{'fill-color':'#183b57','fill-opacity':0.88,'fill-outline-color':'#6f91b7'}});
   map.addLayer({id:'states-line',type:'line',source:'states',paint:{'line-color':colors.current,'line-width':1.2,'line-opacity':0.95}});
   map.addLayer({id:'states-label',type:'symbol',source:'states',layout:{
-    'text-field':['coalesce',['get','__mapLabel'],['get','shapeName'],['get','ST_NM'],['get','NAME_1']],
+    'text-field':['coalesce',['get','__mapLabel'],['get','shapeName'],['get','ST_NM'],['get','NAME_1'],['get','name']],
     'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':['interpolate',['linear'],['zoom'],3,9,6,12],'text-allow-overlap':false
   },paint:{'text-color':'#e4f5ff','text-halo-color':'#07101f','text-halo-width':1.5}});
   map.on('click','states-fill',e=>{const feature=e.features?.[0];if(feature)selectRegion(stateName(feature),'STATE');});
