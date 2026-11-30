@@ -45,3 +45,6 @@ Then visit http://localhost:8000.
 ## Licence
 
 Application source: MIT. Third-party geospatial data retains its own licence and attribution terms; see Data sources above.
+
+
+Deployment note: GitHub Pages is configured to publish this repository through the GitHub Actions workflow.
