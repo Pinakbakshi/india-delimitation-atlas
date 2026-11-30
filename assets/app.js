@@ -37,11 +37,58 @@ function addSimulationLayer(){map.addSource('simulated',{type:'geojson',data:{ty
 function seeded(seed){let t=seed>>>0;return()=>{t+=0x6D2B79F5;let x=t;x=Math.imul(x^x>>>15,x|1);x^=x+Math.imul(x^x>>>7,x|61);return ((x^x>>>14)>>>0)/4294967296}}
 function makeSimulatedCells(key){if(simulationCache[key])return simulationCache[key];const out=[];let serial=0;for(const sf of stateGeo.features){const state=stateName(sf);const u=findUnit(state);if(!u)continue;const count=u[key];const bbox=turf.bbox(sf);const rand=seeded(normalize(state).split('').reduce((a,c)=>a+c.charCodeAt(0),0)+(key==='proposal'?824:821));const pts=[];let tries=0;while(pts.length<count&&tries<count*1800){tries++;const pt=turf.point([bbox[0]+rand()*(bbox[2]-bbox[0]),bbox[1]+rand()*(bbox[3]-bbox[1])]);if(turf.booleanPointInPolygon(pt,sf))pts.push(pt)}if(pts.length<Math.max(2,Math.floor(count*.85)))continue;try{const vor=turf.voronoi(turf.featureCollection(pts),{bbox});for(const cell of (vor.features||[])){if(!cell)continue;try{const clipped=turf.intersect(turf.featureCollection([cell,sf]));if(clipped){serial++;clipped.properties={sim_name:`${u.name} · Sim ${String(serial).padStart(3,'0')}`,parent_state:u.name,scenario:key,official:false};out.push(clipped)}}catch(_){}}}catch(e){console.warn('Voronoi partition skipped',state,e)}}simulationCache[key]={type:'FeatureCollection',features:out};return simulationCache[key]}
 function stateForFeature(f){const p=f.properties||{};return p.ST_NAME||p.ST_NM||p.state||p.State||p.NAME_1||p.shapeName||''}
-function applyScenario(){if(!map||!map.getLayer('states-line'))return;const color=colors[scenario];map.setPaintProperty('states-line','line-color',color);if(map.getLayer('pc-line')){map.setPaintProperty('pc-line','line-color',colors.current);map.setPaintProperty('pc-line','line-opacity',scenario==='current'?0.86:0.18);map.setPaintProperty('pc-line','line-dasharray',scenario==='current'?[1,0]:[2,2]);}if(map.getLayer('sim-line')){if(scenario==='current'){map.setLayoutProperty('sim-fill','visibility','none');map.setLayoutProperty('sim-line','visibility','none')}else{const sim=makeSimulatedCells(scenario);map.getSource('simulated').setData(sim);map.setPaintProperty('sim-fill','fill-color',color);map.setPaintProperty('sim-line','line-color',color);map.setLayoutProperty('sim-fill','visibility','visible');map.setLayoutProperty('sim-line','visibility','visible')}}const label={current:'CURRENT CONSTITUENCIES',proposal:'50% EXPANSION · SYNTHETIC CELLS',population:'2027 POPULATION · SYNTHETIC CELLS'};$('map-mode-label').textContent=label[scenario];document.querySelectorAll('.scenario').forEach(b=>b.classList.toggle('active',b.dataset.scenario===scenario));if(stateGeo){const units=stateGeo.features.map(f=>{const u=findUnit(stateName(f));f.properties.__seats=u?u[scenario]:0;f.properties.__population2027m=u?u.population2027m:0;f.properties.__density=u?u.population2027m*1000000/(turf.area(f)/1000000):0;f.properties.__representationPct=u?u.representationPct:0;return f});map.getSource('states').setData({...stateGeo,features:units});}renderTable();renderSelection();}
+function applyScenario(){
+  if(!map||!map.getLayer('states-line'))return;
+  const color=colors[scenario];
+  map.setPaintProperty('states-line','line-color',color);
+  if(map.getLayer('pc-line')){
+    map.setPaintProperty('pc-line','line-color',colors.current);
+    map.setPaintProperty('pc-line','line-opacity',scenario==='current'?0.86:0.28);
+    map.setPaintProperty('pc-line','line-dasharray',scenario==='current'?[1,0]:[2,2]);
+  }
+  // Proposed scenarios are state-level allocation models, not official constituency maps.
+  // Do not draw fabricated Voronoi cells that imply population-balanced or legal boundaries.
+  if(map.getLayer('sim-fill'))map.setLayoutProperty('sim-fill','visibility','none');
+  if(map.getLayer('sim-line'))map.setLayoutProperty('sim-line','visibility','none');
+  const label={current:'CURRENT CONSTITUENCY REFERENCE',proposal:'50% EXPANSION · STATE ALLOCATION',population:'2027 POPULATION · STATE ALLOCATION'};
+  $('map-mode-label').textContent=label[scenario];
+  document.querySelectorAll('.scenario').forEach(b=>b.classList.toggle('active',b.dataset.scenario===scenario));
+  if(stateGeo){
+    const units=stateGeo.features.map(f=>{
+      const u=findUnit(stateName(f));
+      f.properties.__seats=u?u[scenario]:0;
+      f.properties.__population2027m=u?u.population2027m:0;
+      f.properties.__density=u?u.population2027m*1000000/(turf.area(f)/1000000):0;
+      f.properties.__representationPct=u?u.representationPct:0;
+      return f;
+    });
+    map.getSource('states').setData({...stateGeo,features:units});
+  }
+  renderTable();
+  renderSelection();
+}
+function renderAnalysisGraph(){
+  const target=$('analysis-graph');
+  if(!target||!data)return;
+  const ranked=[...data.units]
+    .map(u=>({...u,delta:u.population-u.proposal}))
+    .sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))
+    .slice(0,12);
+  const max=Math.max(1,...ranked.map(u=>Math.abs(u.delta)));
+  target.innerHTML=ranked.map(u=>{
+    const width=Math.abs(u.delta)/max*46;
+    const left=u.delta>=0?50:50-width;
+    const cls=u.delta>=0?'gain':'loss';
+    const delta=(u.delta>0?'+':'')+u.delta;
+    return '<div class="analysis-row"><span class="analysis-name">'+u.name+'</span><div class="analysis-track"><span class="analysis-zero"></span><span class="analysis-bar '+cls+'" style="left:'+left+'%;width:'+width+'%"></span></div><b class="analysis-value '+cls+'">'+delta+'</b></div>';
+  }).join('');
+  $('analysis-summary').textContent='Largest differences between the population-scaled model and the 50% proposal · seats';
+}
+
 function selectRegion(name,type='STATE'){selected=findUnit(name);if(!selected){$('region-name').textContent=name;$('region-type').textContent=type;$('region-desc').textContent='No matching state-level allocation row was found. The selected geometry may be a constituency or a district.';return}renderSelection();document.querySelectorAll('#seat-table tr').forEach(tr=>tr.classList.toggle('selected',tr.dataset.name===selected.name));}
 function renderSelection(){const u=selected;const seats=u?u[scenario]:data.scenarios[scenario].total;const label= scenario==='current'?'Current allocation':scenario==='proposal'?'Proposed 50% increase':'Population-scaled comparison';$('region-name').textContent=u?u.name:'India';$('region-type').textContent=u?'STATE / UT':'NATIONAL';$('region-desc').textContent=u?`${label}. Population is an approximate reverse-derivation from PRS's rounded representation index; seat allocations are transcribed from its table.`:'Select a state or constituency on the map to inspect its representation.';$('metric-seats').textContent=num(seats);$('metric-seat-delta').textContent=u?`${seats-u.current>=0?'+':''}${seats-u.current} vs current`:label;$('metric-pop').textContent=u?`~${u.population2027m}M`:'1,436M';$('metric-ratio').textContent=u?(seats/u.population2027m).toFixed(2):'0.57';$('metric-change').textContent=u?`${seats-u.current>=0?'+':''}${seats-u.current}`:'—';$('metric-change').style.color=u&&seats>=u.current?'var(--cyan)':'var(--pink)';const vals=u?[u.current,u.proposal,u.population]:[543,824,821];const max=Math.max(...vals);$('comparison').innerHTML=vals.map((v,i)=>`<div class="compare-row"><span>${['Current','+50% proposal','2027 population'][i]}</span><div class="bar-track"><div class="bar-fill" style="width:${v/max*100}%;background:${[colors.current,colors.proposal,colors.population][i]};color:${[colors.current,colors.proposal,colors.population][i]}"></div></div><b>${v}</b></div>`).join('')}
 function renderTable(){const q=normalize($('table-filter').value);const rows=data.units.filter(u=>normalize(u.name).includes(q));$('seat-table').innerHTML=rows.map(u=>`<tr data-name="${u.name}" class="${selected?.name===u.name?'selected':''}"><td>${u.name}</td><td>${u.current}</td><td>${u.proposal}</td><td>${u.population}</td></tr>`).join('');document.querySelectorAll('#seat-table tr').forEach(tr=>tr.addEventListener('click',()=>{selectRegion(tr.dataset.name);const f=stateGeo?.features.find(f=>normalize(stateName(f))===normalize(tr.dataset.name));if(f){const b=turf.bbox(f);map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:70,duration:1100,maxZoom:6.7})}}))}
 function runSearch(){const q=$('search').value.trim();if(!q)return;const u=findUnit(q);if(u){selectRegion(u.name);const f=stateGeo?.features.find(f=>normalize(stateName(f))===normalize(u.name));if(f){const b=turf.bbox(f);map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:80,duration:1100,maxZoom:7})}return}fetch(`https://nominatim.openstreetmap.org/search?format=json&country=India&limit=5&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(results=>{const box=$('search-results');box.innerHTML='';results.forEach(r=>{const b=document.createElement('button');b.className='search-result';b.textContent=r.display_name;b.onclick=()=>{map.flyTo({center:[+r.lon,+r.lat],zoom:10,pitch:55,duration:1300});box.innerHTML=''};box.appendChild(b)})}).catch(()=>{});}
 function downloadCSV(){const head='State/UT,Current,50% proposal,2027 population-scaled\n';const rows=data.units.map(u=>[u.name,u.current,u.proposal,u.population].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([head+rows],{type:'text/csv'}));a.download='india-delimitation-seat-scenarios.csv';a.click();URL.revokeObjectURL(a.href)}
-async function boot(){try{data=await(await fetch(SEATS_URL)).json();renderTable();initMap();}catch(e){setStatus('DATA LOAD ERROR');console.error(e)}}
+async function boot(){try{data=await(await fetch(SEATS_URL)).json();renderTable();renderAnalysisGraph();initMap();}catch(e){setStatus('DATA LOAD ERROR');console.error(e)}}
 document.querySelectorAll('.scenario').forEach(b=>b.addEventListener('click',()=>{scenario=b.dataset.scenario;applyScenario()}));['pc-toggle','state-toggle','district-toggle','density-toggle'].forEach(id=>$(id).addEventListener('change',syncLayerControls));$('search-btn').addEventListener('click',runSearch);$('search').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});$('table-filter').addEventListener('input',renderTable);$('download-csv').addEventListener('click',downloadCSV);$('zoom-in').addEventListener('click',()=>map?.zoomIn());$('zoom-out').addEventListener('click',()=>map?.zoomOut());$('reset-view').addEventListener('click',()=>map?.flyTo({center:[82.5,22.8],zoom:3.55,pitch:48,bearing:-8,duration:1000}));$('tilt-btn').addEventListener('click',()=>map?.easeTo({pitch:map.getPitch()>10?0:55,duration:700}));boot();
