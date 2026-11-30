@@ -29,7 +29,7 @@
         <div class="eyebrow">MAP LAYERS</div>
         <div class="layer-row"><span>Parliamentary boundaries</span><label class="switch"><input id="pc-toggle" type="checkbox" checked><span></span></label></div>
         <div class="layer-row"><span>State boundaries</span><label class="switch"><input id="state-toggle" type="checkbox" checked><span></span></label></div>
-        <div class="layer-row"><span>Assembly constituency boundaries</span><label class="switch"><input id="district-toggle" type="checkbox"><span></span></label></div>
+        <div class="layer-row"><span>Simulated constituency labels</span><label class="switch"><input id="district-toggle" type="checkbox"><span></span></label></div>
         <div class="layer-row"><span>Population density</span><label class="switch"><input id="density-toggle" type="checkbox"><span></span></label></div>
         <div class="section-rule"></div>
         <div class="eyebrow">FIND A PLACE</div>
@@ -38,7 +38,7 @@
         <div class="section-rule"></div>
         <div class="eyebrow">MAP KEY</div>
         <div class="legend"><span><i class="key-line blue"></i> Current boundaries</span><span><i class="key-line pink"></i> Simulated proposal</span><span><i class="key-line violet"></i> Population scenario</span><span><i class="key-dot"></i> Selected geography</span></div>
-        <div class="side-foot">*Population-scaled seat totals are rounded state-by-state. Alternative scenarios are state-level allocation models, not proposed constituency boundaries.</div>
+        <div class="side-foot">*All three constituency layers are synthetic geographic partitions clipped to simplified state/UT outlines. They are exploratory models, not official boundaries. Population scenario changes state seat counts only; it has no constituency-level population weighting.</div>
       </aside>
       <section class="map-stage">
         <div id="map"></div>
@@ -70,8 +70,10 @@
         <div class="fine-print">Figures: PRS Legislative Research, 30 Nov 2026. “POP.” means population-scaled seats using National Commission on Population 2027 projections, scaled to 824; the rounded total is 821. See sources and caveats in README.</div>
       </aside>
     </main>
-    <footer><span>INDIA DELIMITATION ATLAS <b>·</b> CONCEPTUAL POLICY VISUALISATION</span><span>BOUNDARIES ≠ OFFICIAL PROPOSED CONSTITUENCIES</span></footer>
+    <footer><span>INDIA DELIMITATION ATLAS <b>·</b> CONCEPTUAL POLICY VISUALISATION</span><span>SIMULATED GEOMETRY · NOT OFFICIAL</span></footer>
   </div>
   <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6.0.4/dist/d3-delaunay.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.2.0/turf.min.js"></script>
   <script src="assets/app.js"></script>
 </body></html>
