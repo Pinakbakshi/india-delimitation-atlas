@@ -60,3 +60,7 @@ Application source: MIT. Third-party geospatial data retains its own licence and
 
 
 Deployment note: GitHub Pages is configured to publish this repository through the GitHub Actions workflow.
+
+## Portfolio context
+
+This repository is an interactive scenario-exploration and data-visualisation project. Its synthetic constituency polygons are explanatory geometry only, not official boundaries, legal forecasts or population-balanced constituency proposals. See the source notes and interpretation warnings above before drawing conclusions from the map.
