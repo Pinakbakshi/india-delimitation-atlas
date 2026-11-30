@@ -13,8 +13,8 @@ function stateName(f){const p=f.properties||{};return p.shapeName||p.ST_NM||p.NA
 function pcName(f){const p=f.properties||{};return p.PC_NAME||p.PC_NAME_E||p.pc_name||p.NAME||p.name||p.PC||'Parliamentary constituency'}
 function setStatus(t){$('data-status').textContent=t}
 function stateColorExpression(){
-  if(scenario==='proposal') return ['interpolate',['linear'],['coalesce',['get','__deltaCurrent'],0],0,'#17233b',10,'#71345f',25,'#c64f91',50,'#ff8acb'];
-  if(scenario==='population') return ['interpolate',['linear'],['coalesce',['get','__deltaModel'],0],-20,'#ff6bc8',-8,'#8f477e',0,'#17233b',8,'#59428c',20,'#a78bfa'];
+  if(scenario==='proposal') return ['step',['coalesce',['get','__deltaCurrent'],0],'#17233b',1,'#6d315b',10,'#b84487',25,'#ff8acb'];
+  if(scenario==='population') return ['interpolate',['linear'],['coalesce',['get','__deltaModel'],0],-16,'#ff70c8',-8,'#b94b91',-1,'#71365f',0,'#17233b',1,'#59428c',8,'#8769d5',17,'#b9a0ff'];
   return ['interpolate',['linear'],['coalesce',['get','__seats'],0],0,'#12243c',10,'#183b57',30,'#23647a',60,'#4ab5c5',140,'#8beeff'];
 }
 function updateStatePaint(){
@@ -22,7 +22,8 @@ function updateStatePaint(){
   const densityOn=$('density-toggle').checked;
   map.setPaintProperty('states-fill','fill-extrusion-color',densityOn
     ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
-    : '#17233b');
+    : stateColorExpression());
+  map.setPaintProperty('states-fill','fill-extrusion-opacity',densityOn?0.58:0.94);
   map.setPaintProperty('scenario-choropleth','fill-color',densityOn
     ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
     : stateColorExpression());
