@@ -10,7 +10,6 @@ An interactive, dark-mode geospatial explorer for comparing India's current Lok 
 - The map uses generalized state/UT outlines bundled in `data/india-states.geojson` as the clipping mask for synthetic constituency cells. No DataMeet constituency data is fetched.
 - Each scenario now renders its own synthetic constituency polygons; see the interpretation warning below.
 - The population field in the inspector is an approximate reverse-derivation from PRS's rounded over/under-representation percentages, normalized to its stated 1,436 million national projection. These are indicative estimates, not a direct transcription of the National Commission on Population state table and not 2027 census counts.
-- Assembly constituency layer is wired to DataMeet's historical assembly constituency geometry file as a supplementary boundary layer; it is off by default.
 
 ## Simulated constituency geometry (new)
 
