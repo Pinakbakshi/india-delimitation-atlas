@@ -33,7 +33,7 @@ function syncLayerControls(){
   const statesOn=$('state-toggle').checked;
   const acOn=$('district-toggle').checked;
   visible('pc-line',pcOn);
-  ['states-fill','scenario-choropleth','states-line','states-label'].forEach(id=>visible(id,statesOn));
+  ['states-fill','states-line','states-label'].forEach(id=>visible(id,statesOn));
   visible('ac-line',acOn);
   updateStatePaint();
 }
