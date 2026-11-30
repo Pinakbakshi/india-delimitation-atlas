@@ -118,12 +118,11 @@ function sampleSites(stateFeature,count,seed){
   if(!sites.length)return [];
   // Seed additional points near existing valid sites if a narrow/fragmented outline
   // makes rejection sampling inefficient.
-  while(sites.length<count){
+  for(let attempt=0;attempt<count*80&&sites.length<count;attempt++){
     const base=sites[Math.floor(rand()*sites.length)];
     const x=Math.max(minX,Math.min(maxX,base[0]+(rand()-.5)*(maxX-minX)*.24));
     const y=Math.max(minY,Math.min(maxY,base[1]+(rand()-.5)*(maxY-minY)*.24));
     if(pointInState(x,y,stateFeature))sites.push([x,y]);
-    else if(sites.length<count&&sites.length<2)break;
   }
   return sites;
 }
