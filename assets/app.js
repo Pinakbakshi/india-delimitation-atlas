@@ -55,8 +55,9 @@ function featureBounds(feature) {
   const walk=v=>{if(!Array.isArray(v))return;if(typeof v[0]==='number'&&typeof v[1]==='number')coords.push(v);else v.forEach(walk);};
   walk(feature?.geometry?.coordinates);
   if(!coords.length)return null;
-  const xs=coords.map(c=>c[0]),ys=coords.map(c=>c[1]);
-  return [[Math.min(...xs),Math.min(...ys)],[Math.max(...xs),Math.max(...ys)]];
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const [x,y] of coords){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+  return [[minX,minY],[maxX,maxY]];
 }
 function fitFeature(feature,maxZoom=7) {
   const bounds=featureBounds(feature);
