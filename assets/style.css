@@ -15,3 +15,8 @@
 .analysis-legend span{display:flex;align-items:center;gap:7px}
 .gain-dot,.loss-dot{width:7px;height:7px;border-radius:50%;display:inline-block}
 .gain-dot{background:var(--violet)}.loss-dot{background:var(--pink)}
+
+.map-legend{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:min(440px,48vw);padding:8px 10px;background:#0b1022d9;border:1px solid #303a59;border-radius:7px;color:#c8d5f2;font:8px 'DM Mono';letter-spacing:.03em;backdrop-filter:blur(10px)}
+.legend-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;box-shadow:0 0 9px currentColor}
+.legend-swatch.cyan{background:#73e9ff;color:#73e9ff}.legend-swatch.pink{background:#ff6bc8;color:#ff6bc8}.legend-swatch.violet{background:#a78bfa;color:#a78bfa}
+@media(max-width:820px){.map-legend{max-width:44vw;font-size:7px;padding:7px;gap:4px}.map-top-controls{flex-wrap:wrap}.map-chip{max-width:54vw}}
