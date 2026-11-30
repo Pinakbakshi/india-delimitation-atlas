@@ -20,15 +20,11 @@ function stateColorExpression(){
 function updateStatePaint(){
   if(!map||!map.getLayer('states-fill'))return;
   const densityOn=$('density-toggle').checked;
-  map.setPaintProperty('states-fill','fill-extrusion-color',densityOn
+  const color=densityOn
     ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
-    : stateColorExpression());
-  map.setPaintProperty('states-fill','fill-extrusion-opacity',densityOn?0.58:0.94);
-  map.setPaintProperty('scenario-choropleth','fill-color',densityOn
-    ? ['interpolate',['linear'],['coalesce',['get','__density'],0],0,'#142642',100,'#214d69',300,'#8b397f',700,'#f15da9',1200,'#ff8cce']
-    : stateColorExpression());
-  map.setPaintProperty('scenario-choropleth','fill-opacity',densityOn?0.35:(scenario==='current'?0.42:0.78));
-  map.setPaintProperty('states-fill','fill-extrusion-height',['interpolate',['linear'],['coalesce',['get','__seats'],0],0,180,20,650,60,1500,100,2600,150,4200]);
+    : stateColorExpression();
+  map.setPaintProperty('states-fill','fill-color',color);
+  map.setPaintProperty('states-fill','fill-opacity',densityOn?0.48:0.88);
 }
 function syncLayerControls(){
   if(!map)return;
@@ -42,8 +38,28 @@ function syncLayerControls(){
   updateStatePaint();
 }
 function mapStyle(){return 'https://tiles.openfreemap.org/styles/dark'}
-function initMap(){map=new maplibregl.Map({container:'map',style:mapStyle(),center:[82.5,22.8],zoom:3.55,pitch:48,bearing:-8,antialias:true,projection:'globe',maxPitch:75});map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),'bottom-right');map.on('load',async()=>{try{stateGeo=await (await fetch(STATES_URL)).json();addStateLayer();setStatus('STATE GEOMETRY READY');}catch(e){setStatus('STATE GEOMETRY UNAVAILABLE');console.error(e)}try{pcGeo=await (await fetch(PC_URL)).json();addPcLayer();pcLayerReady=true;setStatus('STATE + CONSTITUENCY DATA READY');}catch(e){console.warn('PC boundary data unavailable',e);setStatus('STATE DATA READY · PC LAYER UNAVAILABLE')}try{acGeo=await (await fetch(AC_URL)).json();addDistrictLikeLayer();}catch(e){console.warn('Assembly layer unavailable',e)}addSimulationLayer();applyScenario();syncLayerControls();});map.on('mousemove',e=>{$('map-coords').textContent=`${e.lngLat.lat.toFixed(3)}° N / ${e.lngLat.lng.toFixed(3)}° E`});}
-function addStateLayer(){map.addSource('states',{type:'geojson',data:stateGeo});map.addLayer({id:'states-fill',type:'fill-extrusion',source:'states',paint:{'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,'#12243c',150,'#55306d'],'fill-extrusion-height':['interpolate',['linear'],['coalesce',['get','__seats'],10],0,350,150,4200],'fill-extrusion-base':0,'fill-extrusion-opacity':0.76}});map.addLayer({id:'scenario-choropleth',type:'fill',source:'states',paint:{'fill-color':'#183b57','fill-opacity':0.62}});map.addLayer({id:'states-line',type:'line',source:'states',paint:{'line-color':colors.current,'line-width':1.1,'line-opacity':0.75,'line-blur':0.3}});map.addLayer({id:'states-label',type:'symbol',source:'states',layout:{'text-field':['coalesce',['get','__mapLabel'],['get','shapeName'],['get','ST_NM'],['get','NAME_1']], 'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':['interpolate',['linear'],['zoom'],3,9,6,12],'text-allow-overlap':false},paint:{'text-color':'#e4f5ff','text-halo-color':'#07101f','text-halo-width':1.5}});map.on('click','states-fill',e=>{const f=e.features?.[0];if(f)selectRegion(stateName(f),'STATE')});map.on('mouseenter','states-fill',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','states-fill',()=>map.getCanvas().style.cursor='')}
+function initMap(){map=new maplibregl.Map({container:'map',style:mapStyle(),center:[82.5,22.8],zoom:3.55,pitch:0,bearing:0,antialias:true,projection:'mercator',maxPitch:0});map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:false}),'bottom-right');map.on('load',async()=>{try{stateGeo=await (await fetch(STATES_URL)).json();addStateLayer();setStatus('STATE GEOMETRY READY');}catch(e){setStatus('STATE GEOMETRY UNAVAILABLE');console.error(e)}try{pcGeo=await (await fetch(PC_URL)).json();addPcLayer();pcLayerReady=true;setStatus('STATE + CONSTITUENCY DATA READY');}catch(e){console.warn('PC boundary data unavailable',e);setStatus('STATE DATA READY · PC LAYER UNAVAILABLE')}try{acGeo=await (await fetch(AC_URL)).json();addDistrictLikeLayer();}catch(e){console.warn('Assembly layer unavailable',e)}addSimulationLayer();applyScenario();syncLayerControls();});map.on('mousemove',e=>{$('map-coords').textContent=`${e.lngLat.lat.toFixed(3)}° N / ${e.lngLat.lng.toFixed(3)}° E`});}
+function addStateLayer(){
+  map.addSource('states',{type:'geojson',data:stateGeo});
+  // One true 2D fill layer drives all three scenarios. No overlapping 3D extrusion pass.
+  map.addLayer({id:'states-fill',type:'fill',source:'states',paint:{
+    'fill-color':'#183b57',
+    'fill-opacity':0.86,
+    'fill-outline-color':'#6f91b7'
+  }});
+  map.addLayer({id:'states-line',type:'line',source:'states',paint:{
+    'line-color':colors.current,'line-width':1.2,'line-opacity':0.95
+  }});
+  map.addLayer({id:'states-label',type:'symbol',source:'states',layout:{
+    'text-field':['coalesce',['get','__mapLabel'],['get','shapeName'],['get','ST_NM'],['get','NAME_1']],
+    'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],
+    'text-size':['interpolate',['linear'],['zoom'],3,9,6,12],
+    'text-allow-overlap':false
+  },paint:{'text-color':'#e4f5ff','text-halo-color':'#07101f','text-halo-width':1.5}});
+  map.on('click','states-fill',e=>{const f=e.features?.[0];if(f)selectRegion(stateName(f),'STATE')});
+  map.on('mouseenter','states-fill',()=>map.getCanvas().style.cursor='pointer');
+  map.on('mouseleave','states-fill',()=>map.getCanvas().style.cursor='');
+}
 function addPcLayer(){map.addSource('pc',{type:'geojson',data:pcGeo});map.addLayer({id:'pc-line',type:'line',source:'pc',paint:{'line-color':colors.current,'line-width':['interpolate',['linear'],['zoom'],3,0.55,6,1.2,9,1.8],'line-opacity':0.82,'line-blur':0.15}});map.on('click','pc-line',e=>{const f=e.features?.[0];if(f){const name=pcName(f);$('region-name').textContent=name;$('region-type').textContent='CONSTITUENCY';$('region-desc').textContent='Historical parliamentary boundary layer from the DataMeet community dataset. The source notes known boundary/name caveats in some states.';}});}
 function addDistrictLikeLayer(){map.addSource('ac',{type:'geojson',data:acGeo});map.addLayer({id:'ac-line',type:'line',source:'ac',layout:{visibility:'none'},paint:{'line-color':'#9ba8c8','line-width':0.45,'line-opacity':0.4,'line-dasharray':[2,2]}})}
 function addSimulationLayer(){map.addSource('simulated',{type:'geojson',data:{type:'FeatureCollection',features:[]}});map.addLayer({id:'sim-fill',type:'fill',source:'simulated',layout:{visibility:'none'},paint:{'fill-color':scenario==='proposal'?colors.proposal:colors.population,'fill-opacity':0.055}});map.addLayer({id:'sim-line',type:'line',source:'simulated',layout:{visibility:'none'},paint:{'line-color':colors.proposal,'line-width':['interpolate',['linear'],['zoom'],3,0.55,7,1.1,10,1.6],'line-opacity':0.95,'line-blur':0.35}});map.on('click','sim-fill',e=>{const f=e.features?.[0];if(f){selectRegion(f.properties.parent_state,'STATE');$('region-name').textContent=f.properties.sim_name;$('region-type').textContent='SIMULATED CELL';$('region-desc').textContent=`Schematic Voronoi cell inside ${f.properties.parent_state}. It is a visual subdivision only, not an official or population-balanced constituency.`}})}
@@ -115,4 +131,4 @@ function renderTable(){const q=normalize($('table-filter').value);const rows=dat
 function runSearch(){const q=$('search').value.trim();if(!q)return;const u=findUnit(q);if(u){selectRegion(u.name);const f=stateGeo?.features.find(f=>normalize(stateName(f))===normalize(u.name));if(f){const b=turf.bbox(f);map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:80,duration:1100,maxZoom:7})}return}fetch(`https://nominatim.openstreetmap.org/search?format=json&country=India&limit=5&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(results=>{const box=$('search-results');box.innerHTML='';results.forEach(r=>{const b=document.createElement('button');b.className='search-result';b.textContent=r.display_name;b.onclick=()=>{map.flyTo({center:[+r.lon,+r.lat],zoom:10,pitch:55,duration:1300});box.innerHTML=''};box.appendChild(b)})}).catch(()=>{});}
 function downloadCSV(){const head='State/UT,Current,50% proposal,2027 population-scaled\n';const rows=data.units.map(u=>[u.name,u.current,u.proposal,u.population].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([head+rows],{type:'text/csv'}));a.download='india-delimitation-seat-scenarios.csv';a.click();URL.revokeObjectURL(a.href)}
 async function boot(){try{data=await(await fetch(SEATS_URL)).json();renderTable();renderAnalysisGraph();initMap();}catch(e){setStatus('DATA LOAD ERROR');console.error(e)}}
-document.querySelectorAll('.scenario').forEach(b=>b.addEventListener('click',()=>{scenario=b.dataset.scenario;applyScenario()}));['pc-toggle','state-toggle','district-toggle','density-toggle'].forEach(id=>$(id).addEventListener('change',syncLayerControls));$('search-btn').addEventListener('click',runSearch);$('search').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});$('table-filter').addEventListener('input',renderTable);$('download-csv').addEventListener('click',downloadCSV);$('zoom-in').addEventListener('click',()=>map?.zoomIn());$('zoom-out').addEventListener('click',()=>map?.zoomOut());$('reset-view').addEventListener('click',()=>map?.flyTo({center:[82.5,22.8],zoom:3.55,pitch:48,bearing:-8,duration:1000}));$('tilt-btn').addEventListener('click',()=>map?.easeTo({pitch:map.getPitch()>10?0:55,duration:700}));boot();
+document.querySelectorAll('.scenario').forEach(b=>b.addEventListener('click',()=>{scenario=b.dataset.scenario;applyScenario()}));['pc-toggle','state-toggle','district-toggle','density-toggle'].forEach(id=>$(id).addEventListener('change',syncLayerControls));$('search-btn').addEventListener('click',runSearch);$('search').addEventListener('keydown',e=>{if(e.key==='Enter')runSearch()});$('table-filter').addEventListener('input',renderTable);$('download-csv').addEventListener('click',downloadCSV);$('zoom-in').addEventListener('click',()=>map?.zoomIn());$('zoom-out').addEventListener('click',()=>map?.zoomOut());$('reset-view').addEventListener('click',()=>map?.flyTo({center:[82.5,22.8],zoom:3.55,pitch:0,bearing:0,duration:1000}));$('tilt-btn').addEventListener('click',()=>map?.easeTo({pitch:map.getPitch()>10?0:55,duration:700}));boot();
